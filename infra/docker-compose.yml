@@ -1,0 +1,50 @@
+name: taxfiling
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: taxfiling
+      POSTGRES_PASSWORD: local_dev_only
+      POSTGRES_DB: taxfiling
+    ports:
+      # Host 5433, not 5432: this machine runs a native Windows PostgreSQL
+      # service that already owns 5432. Docker Desktop records the binding but
+      # silently fails to publish it, which looks like a healthy-but-
+      # unreachable container. 5433 sidesteps the collision entirely.
+      - '5433:5432'
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U taxfiling -d taxfiling']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ['redis-server', '--appendonly', 'yes']
+    ports:
+      - '6379:6379'
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  postgres-data:
+  redis-data:
+# NOTE: this stack is for LOCAL DEVELOPMENT ONLY.
+#
+# It has no encryption at rest, a hardcoded password, and ports bound to the
+# host. Project.md Phase 0.6 requires encryption at rest for any environment
+# that touches real data. Staging and production must use a managed Postgres
+# with a customer-managed KMS key — see infra/README.md.
+#
+# Never load real taxpayer data into this stack. Use synthetic fixtures only.
